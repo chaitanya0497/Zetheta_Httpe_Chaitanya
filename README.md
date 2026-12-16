@@ -4,13 +4,6 @@
 
 > **Confidentiality & Proprietary Notice:** This repository and all associated designs, schemas, code, and documentation are created for a **Zetheta** project and are strictly confidential. Keep this repository **Private** and do not share, publish, or distribute its contents publicly without written authorization.
 
-CONFIDENTIAL — DO NOT DISTRIBUTE
-This repository and all of its contents—including source code, documentation, data, architecture, and related materials—are the confidential and proprietary property of **Zetheta Algorithms** .
-By accessing, cloning, or viewing this repository, you agree to the following terms:
-• Authorized Use Only: Access is granted strictly for the specific purpose authorized by **Zetheta**.
-• No Unauthorized Sharing: You may not copy, fork, distribute, publish, or disclose any part of this repository to third parties without prior written consent.
-• No Retention: Upon completion of your authorized task or upon request, you must permanently delete all local clones, copies, and cached files associated with this repository.
-
 ## Overview
 - **Project / Track:** Software Engineer — HTTPE (High-Throughput Payment & Transaction Engine)
 - **Author:** `Chaitanya` (`chaitanya0497`)
