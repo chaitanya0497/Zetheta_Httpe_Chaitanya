@@ -1,0 +1,75 @@
+@startuml p2p-payment-sequence
+autonumber
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+actor "Client App" as Client
+participant "API Gateway\n(Kong/Envoy)" as GW
+participant "Redis Cluster\n(Idempotency/Cache)" as Redis
+participant "Transaction\nOrchestrator" as Orch
+participant "Fraud Service\n(Redis + ONNX)" as Fraud
+participant "Payment Service" as Pay
+participant "Account Service" as Acct
+participant "Database Layer\n(PostgreSQL+Citus)" as DB
+participant "Kafka Event Bus\n(ap-south-1)" as Kafka
+participant "Notif / Audit /\nRecon Consumers" as Async
+
+Client -> GW : POST /v1/payments\n(Idempotency-Key, JWT, payload)
+GW -> Redis : SET idemp:{key} IN_PROGRESS NX EX 86400
+alt Duplicate Idempotency-Key (Replay)
+  Redis --> GW : exists (status=COMPLETED/IN_PROGRESS)
+  GW --> Client : 200 OK cached result / 409 Conflict
+else New Idempotency-Key
+  GW -> Orch : Dispatch PaymentSaga(txn_id, payer, payee, amt)
+
+  == Failure Scenario 1: Fraud Block ==
+  Orch -> Fraud : ScoreTransaction(txn_id, features)
+  Fraud -> Redis : HGETALL fraud_feat:{payer_id}
+  Fraud --> Orch : risk_score=0.96, decision=BLOCK
+  Orch -> DB : Insert txn(status=DECLINED_FRAUD)
+  Orch -> Kafka : Publish payment.failed (txn_id, reason=FRAUD)
+  Orch --> GW : 422 Unprocessable (FRAUD_DECLINED)
+  GW -> Redis : SET idemp:{key} = 422
+  GW --> Client : 422 Payment Declined
+
+  == Happy Path (Fraud ALLOW) ==
+  Fraud --> Orch : risk_score=0.04, decision=ALLOW
+  Orch -> Pay : ExecuteTransfer(txn_id, payer, payee, amt)
+  Pay -> Acct : DebitPayerOCC(payer_id, amt)
+  Acct -> DB : UPDATE accounts SET bal=bal-amt, ver=ver+1\nWHERE id=payer AND ver=v AND bal>=amt
+
+  == Failure Scenario 2: Insufficient Funds / OCC Exhausted ==
+  alt Balance Insufficient or OCC Retries Exhausted
+    DB --> Acct : 0 rows / insufficient funds
+    Acct --> Pay : ErrInsufficientFunds / ErrOccConflict
+    Pay --> Orch : StepFailed(INSUFFICIENT_FUNDS)
+    Orch -> DB : Mark txn(status=FAILED)
+    Orch -> Kafka : Publish payment.failed
+    Orch --> GW : 409/422 Error
+    GW -> Redis : SET idemp:{key} = error_resp
+    GW --> Client : 422 Insufficient Funds
+  else Debit Succeeded
+    Pay -> Acct : CreditPayeeOCC(payee_id, amt)
+    Acct -> DB : UPDATE accounts SET bal=bal+amt, ver=ver+1\nWHERE id=payee AND ver=v2
+    Pay -> DB : ACID Txn: Insert transactions, 2x ledger_entries,\nand outbox_events (payment.completed)
+    DB --> Pay : Commit OK (<10ms p99)
+
+    == Failure Scenario 3: Downstream / Event Publish Timeout (Saga Compensation) ==
+    alt Outbox/Downstream Timeout Beyond SLA
+      Pay --> Orch : ErrDownstreamTimeout
+      Orch -> Pay : CompensateDebit(txn_id, payer_id, amt)
+      Pay -> DB : ACID Compensating Credit + Outbox(payment.compensated)
+      Orch --> GW : 504 / 202 Compensated
+      GW --> Client : Transaction Failed & Reversed
+    else Commit & Outbox Succeed
+      Pay --> Orch : TransferCompleted(ledger_ref)
+      Orch --> GW : 201 Created (txn_id, COMPLETED)
+      GW -> Redis : SET idemp:{key} = 201 payload
+      GW --> Client : 201 Payment Completed
+
+      DB -> Kafka : CDC / Outbox Relay -> payment.completed\n(48 partitions keyed by account_id)
+      Kafka -> Async : Consume asynchronously\n(Push/SMS, WORM Audit, Recon Match)
+    end
+  end
+end
+@enduml
