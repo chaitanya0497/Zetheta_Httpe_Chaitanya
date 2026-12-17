@@ -1,0 +1,35 @@
+@startuml batch-merchant-settlement
+autonumber
+skinparam ParticipantPadding 12
+
+participant "Scheduler\n(Cron / Temporal)" as Sched
+participant "Reconciliation &\nSettlement Service" as Recon
+participant "Database Layer\n(PostgreSQL+Citus)" as DB
+participant "Account Service" as Acct
+participant "Kafka Event Bus" as Kafka
+participant "Clearing / Payout\nRail (RBI/Bank)" as Bank
+participant "Analytics DB &\nAudit WORM Store" as Store
+
+Sched -> Recon : Trigger Batch Settlement Window\n(settlement_batch_id, cutoff_ts)
+Recon -> DB : Query settled merchant ledger_entries\n(chunked by merchant_id / partition, <cutoff_ts)
+DB --> Recon : Ledger batch rows + fee/MDR rules
+
+Recon -> Recon : Aggregate gross volume, MDR fees,\nchargebacks/refunds, and net payout per merchant
+Recon -> DB : Insert merchant_settlements (status=PENDING_PAYOUT)\n+ outbox_event(settlement.batch.prepared)
+DB -> Kafka : Publish settlement.batch.prepared
+
+Recon -> Bank : Submit batch payout instruction\n(signed file/API, batch_id, net_amounts)
+alt Bank Rejects or Partial Failure
+  Bank --> Recon : NACK / Partial Reject (rejected_merchants[])
+  Recon -> DB : Mark rejected items status=RETRY_HOLD
+  Recon -> Kafka : Publish settlement.discrepancy.detected
+  Recon -> Store : Persist discrepancy report & WORM audit record
+else Bank Accepts Batch
+  Bank --> Recon : ACK (bank_batch_ref, status=ACCEPTED)
+  Recon -> Acct : Post settlement ledger entries\n(OCC update merchant/clearing accounts)
+  Acct -> DB : Commit settlement postings + outbox(settlement.completed)
+  DB -> Kafka : Publish settlement.completed
+  Kafka -> Store : Write analytics rollup & immutable\nRBI/PCI-DSS compliance archive
+  Recon --> Sched : SettlementBatchCompleted(batch_id)
+end
+@enduml
