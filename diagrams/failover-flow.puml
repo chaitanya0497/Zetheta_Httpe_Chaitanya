@@ -1,0 +1,29 @@
+@startuml system-failover
+autonumber
+skinparam ParticipantPadding 12
+
+participant "Client Traffic" as Client
+participant "Load Balancer &\nAPI Gateway (AZ-1a..c)" as Edge
+participant "Orchestrator & Core\nMicroservices" as Core
+participant "DB Primary & Sync\nStandby (ap-south-1)" as DB1
+participant "Kafka Cluster\n(ap-south-1, RF=3)" as Kafka1
+participant "Observability &\nAlerting (Prom/Grafana)" as Obs
+participant "Warm DR Region\n(ap-south-2 Hyderabad)" as DR
+
+== Case A: Single-AZ / Primary Node Failover in ap-south-1 (RPO = 0) ==
+DB1 -> DB1 : AZ-1a Primary Node Unhealthy / Partitioned
+Edge -> Edge : Health checks fail for AZ-1a targets;\nreroute traffic to AZ-1b & AZ-1c
+DB1 -> DB1 : Patroni / Sync Standby promotes\nAZ-1b replica (synchronous_commit=remote_apply)
+Kafka1 -> Kafka1 : Controller elects in-sync replica (ISR)\nas partition leader (min.insync.replicas=2)
+Obs -> Obs : Fire alert: PrimaryDBFailover / AZ-1aDegraded
+Core -> DB1 : Reconnect pool to new primary;\nretry in-flight OCC/txn idempotently
+DB1 --> Core : Commit resumed (RPO = 0, minimal downtime)
+
+== Case B: Full Primary Region Impairment -> Warm DR Failover (ap-south-2) ==
+Obs -> Obs : Detect sustained ap-south-1 outage\n& SLO breach beyond RTO threshold
+OnCall / Automated Runbook -> DR : Initiate regional failover to ap-south-2
+DR -> DR : Promote async DB/WAL replica\n(audit async lag & reconcile unapplied tail)
+DR -> DR : Activate Kafka MirrorMaker / DR brokers\n& scale Orchestrator/Payment/Account services
+Edge / DNS -> DR : Shift traffic to ap-south-2 endpoints\n(all traffic remains inside India per RBI)
+DR -> Obs : Emit RegionFailoverActive (ap-south-2)\nand begin post-recovery reconciliation
+@enduml
