@@ -1,4 +1,5 @@
-# ADR-003: Sharding Strategy
+# ADR-003: Use Hash-Sharded account_id Co-Location with Citus Two-Phase Commit and Saga Compensations
+
 ## Status
 Accepted
 
