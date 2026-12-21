@@ -1,0 +1,147 @@
+Project HTTPE_Ledger {
+  database_type: 'PostgreSQL'
+  Note: 'Citus-sharded double-entry ledger schema (RBI ap-south-1)'
+}
+
+Table users {
+  user_id uuid [pk]
+  external_ref varchar(64) [unique, not null]
+  full_name varchar(160) [not null]
+  email_hash char(64) [unique, not null]
+  phone_hash char(64) [not null]
+  kyc_status varchar(20) [not null, default: 'PENDING']
+  country_code char(2) [not null, default: 'IN']
+  is_active boolean [not null, default: true]
+  version bigint [not null, default: 1]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table accounts {
+  account_id uuid [pk]
+  user_id uuid [not null, ref: > users.user_id]
+  account_type varchar(20) [not null]
+  currency char(3) [not null, default: 'INR']
+  balance_minor bigint [not null, default: 0]
+  reserved_minor bigint [not null, default: 0]
+  daily_limit_minor bigint [not null]
+  status varchar(20) [not null, default: 'ACTIVE']
+  shard_bucket smallint [not null, default: 0]
+  version bigint [not null, default: 1]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+
+  indexes {
+    (user_id)
+    (account_type, status)
+  }
+}
+
+Table transactions {
+  transaction_id uuid [pk]
+  created_at timestamptz [pk]
+  idempotency_key varchar(128) [not null]
+  payer_account_id uuid [not null, ref: > accounts.account_id]
+  payee_account_id uuid [not null, ref: > accounts.account_id]
+  amount_minor bigint [not null]
+  currency char(3) [not null, default: 'INR']
+  txn_type varchar(20) [not null]
+  status varchar(24) [not null, default: 'INITIATED']
+  fraud_score numeric(5,4)
+  failure_reason varchar(128)
+  saga_state varchar(24) [not null, default: 'PENDING']
+  updated_at timestamptz [not null]
+
+  indexes {
+    (idempotency_key, created_at) [unique]
+    (payer_account_id, created_at)
+    (payee_account_id, created_at)
+  }
+}
+
+Table ledger_entries {
+  entry_id uuid [pk]
+  created_at timestamptz [pk]
+  transaction_id uuid [not null]
+  account_id uuid [not null, ref: > accounts.account_id]
+  entry_side varchar(6) [not null]
+  amount_minor bigint [not null]
+  currency char(3) [not null, default: 'INR']
+  balance_after_minor bigint [not null]
+  entry_hash char(64) [not null]
+
+  indexes {
+    (transaction_id, created_at)
+    (account_id, created_at)
+  }
+}
+
+Table transaction_events {
+  event_id uuid [pk]
+  created_at timestamptz [pk]
+  aggregate_id uuid [not null, ref: > transactions.transaction_id]
+  aggregate_type varchar(32) [not null]
+  event_type varchar(64) [not null]
+  partition_key varchar(128) [not null]
+  payload jsonb [not null]
+  published_at timestamptz
+  retry_count int [not null, default: 0]
+
+  indexes {
+    (aggregate_id, created_at)
+  }
+}
+
+Table fraud_rules {
+  rule_id uuid [pk]
+  rule_code varchar(32) [unique, not null]
+  rule_name varchar(120) [not null]
+  rule_type varchar(24) [not null]
+  threshold_value numeric(12,4) [not null]
+  weight numeric(5,4) [not null]
+  action_on_match varchar(16) [not null]
+  model_version varchar(32) [not null]
+  is_enabled boolean [not null, default: true]
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+
+Table merchant_settlements {
+  settlement_id uuid [pk]
+  created_at timestamptz [pk]
+  merchant_account_id uuid [not null, ref: > accounts.account_id]
+  settlement_batch_id varchar(64) [not null]
+  window_start timestamptz [not null]
+  window_end timestamptz [not null]
+  gross_amount_minor bigint [not null]
+  mdr_fee_minor bigint [not null, default: 0]
+  refund_deduction_minor bigint [not null, default: 0]
+  net_payout_minor bigint [not null]
+  bank_batch_ref varchar(128)
+  status varchar(24) [not null, default: 'PENDING_PAYOUT']
+  updated_at timestamptz [not null]
+
+  indexes {
+    (merchant_account_id, created_at)
+    (status, created_at)
+  }
+}
+
+Table notification_log {
+  notification_id uuid [pk]
+  created_at timestamptz [pk]
+  transaction_id uuid
+  recipient_user_id uuid [not null, ref: > users.user_id]
+  channel varchar(16) [not null]
+  provider varchar(32) [not null]
+  template_code varchar(64) [not null]
+  provider_msg_id varchar(128)
+  status varchar(20) [not null, default: 'QUEUED']
+  attempt_count smallint [not null, default: 0]
+  last_error text
+  sent_at timestamptz
+
+  indexes {
+    (recipient_user_id, created_at)
+  }
+}
