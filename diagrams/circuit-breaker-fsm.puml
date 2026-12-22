@@ -1,0 +1,45 @@
+@startuml
+title HTTPE Circuit Breaker State Machine (FSM)
+
+skinparam state {
+  BackgroundColor<<CLOSED>> #E8F5E9
+  BackgroundColor<<OPEN>> #FFEBEE
+  BackgroundColor<<HALF_OPEN>> #FFF8E1
+  BorderColor #37474F
+}
+
+[*] --> CLOSED : Initialize (window empty)
+
+state "CLOSED\n(Normal Traffic)" as CLOSED <<CLOSED>> {
+  CLOSED : Track rolling window (errors, timeouts, p99)
+  CLOSED : Enforce per-instance timeout (10ms - 60s)
+}
+
+state "OPEN\n(Fast-Fail / Fallback)" as OPEN <<OPEN>> {
+  OPEN : Reject/short-circuit calls immediately
+  OPEN : Execute deterministic fallback / DLQ / HOLD
+  OPEN : Start open_timeout_seconds timer
+}
+
+state "HALF_OPEN\n(Probe Recovery)" as HALF_OPEN <<HALF_OPEN>> {
+  HALF_OPEN : Admit bounded probe requests (2..5)
+  HALF_OPEN : Guard against thundering herd
+}
+
+CLOSED --> CLOSED : Success within SLA\n(record outcome)
+CLOSED --> OPEN : Error/timeout rate >= threshold\nAND samples >= min_samples
+
+OPEN --> OPEN : Timer not expired\n(increment rejected_counter)
+OPEN --> HALF_OPEN : open_timeout_seconds elapsed\n(reset probe counter)
+
+HALF_OPEN --> CLOSED : All probes succeed\n(clear window, emit recovery alert)
+HALF_OPEN --> OPEN : Any probe fails or times out\n(re-arm timer, backoff)
+
+note right of OPEN
+  Fallbacks by instance:
+  - cb-fraud-onnx: velocity rule fallback
+  - cb-redis-idemp: DB unique key fallback
+  - cb-citus-shard: 503 + Retry-After
+  - cb-bank-rail: RETRY_HOLD + poll
+end note
+@enduml
