@@ -1,45 +1,103 @@
-@startuml
-title HTTPE Circuit Breaker State Machine (FSM)
 
+@startuml
+title HTTP Circuit Breaker Instances & State Machines
+
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
 skinparam state {
   BackgroundColor<<CLOSED>> #E8F5E9
   BackgroundColor<<OPEN>> #FFEBEE
   BackgroundColor<<HALF_OPEN>> #FFF8E1
   BorderColor #37474F
+  FontSize 11
+}
+skinparam package {
+  BackgroundColor #FAFAFA
+  BorderColor #90A4AE
 }
 
-[*] --> CLOSED : Initialize (window empty)
+state "CB-FRAUD\n(Fraud Detection Service)" as cb_fraud {
+  state "CLOSED" as fraud_c <<CLOSED>>
+  state "OPEN\nFallback: Allow transaction\nwith manual review flag" as fraud_o <<OPEN>>
+  state "HALF_OPEN" as fraud_h <<HALF_OPEN>>
 
-state "CLOSED\n(Normal Traffic)" as CLOSED <<CLOSED>> {
-  CLOSED : Track rolling window (errors, timeouts, p99)
-  CLOSED : Enforce per-instance timeout (10ms - 60s)
+  [*] --> fraud_c
+  fraud_c --> fraud_o : 3 failures / 10s
+  fraud_o --> fraud_h : Reset timeout (15s)
+  fraud_h --> fraud_c : Probe succeeds
+  fraud_h --> fraud_o : Probe fails
 }
 
-state "OPEN\n(Fast-Fail / Fallback)" as OPEN <<OPEN>> {
-  OPEN : Reject/short-circuit calls immediately
-  OPEN : Execute deterministic fallback / DLQ / HOLD
-  OPEN : Start open_timeout_seconds timer
+state "CB-NOTIFY\n(Notification Service)" as cb_notify {
+  state "CLOSED" as notify_c <<CLOSED>>
+  state "OPEN\nFallback: Queue notification\nfor retry; proceed with txn" as notify_o <<OPEN>>
+  state "HALF_OPEN" as notify_h <<HALF_OPEN>>
+
+  [*] --> notify_c
+  notify_c --> notify_o : 5 failures / 30s
+  notify_o --> notify_h : Reset timeout (60s)
+  notify_h --> notify_c : Probe succeeds
+  notify_h --> notify_o : Probe fails
 }
 
-state "HALF_OPEN\n(Probe Recovery)" as HALF_OPEN <<HALF_OPEN>> {
-  HALF_OPEN : Admit bounded probe requests (2..5)
-  HALF_OPEN : Guard against thundering herd
+state "CB-DB-PRIMARY\n(Primary Database)" as cb_dbp {
+  state "CLOSED" as dbp_c <<CLOSED>>
+  state "OPEN\nFallback: Route reads to\nreplica; queue writes" as dbp_o <<OPEN>>
+  state "HALF_OPEN" as dbp_h <<HALF_OPEN>>
+
+  [*] --> dbp_c
+  dbp_c --> dbp_o : 2 failures / 5s
+  dbp_o --> dbp_h : Reset timeout (10s)
+  dbp_h --> dbp_c : Probe succeeds
+  dbp_h --> dbp_o : Probe fails
 }
 
-CLOSED --> CLOSED : Success within SLA\n(record outcome)
-CLOSED --> OPEN : Error/timeout rate >= threshold\nAND samples >= min_samples
+state "CB-DB-REPLICA\n(Read Replica)" as cb_dbr {
+  state "CLOSED" as dbr_c <<CLOSED>>
+  state "OPEN\nFallback: Route reads to\nprimary (rate limited)" as dbr_o <<OPEN>>
+  state "HALF_OPEN" as dbr_h <<HALF_OPEN>>
 
-OPEN --> OPEN : Timer not expired\n(increment rejected_counter)
-OPEN --> HALF_OPEN : open_timeout_seconds elapsed\n(reset probe counter)
+  [*] --> dbr_c
+  dbr_c --> dbr_o : 5 failures / 10s
+  dbr_o --> dbr_h : Reset timeout (30s)
+  dbr_h --> dbr_c : Probe succeeds
+  dbr_h --> dbr_o : Probe fails
+}
 
-HALF_OPEN --> CLOSED : All probes succeed\n(clear window, emit recovery alert)
-HALF_OPEN --> OPEN : Any probe fails or times out\n(re-arm timer, backoff)
+state "CB-CACHE\n(Redis Cache)" as cb_cache {
+  state "CLOSED" as cache_c <<CLOSED>>
+  state "OPEN\nFallback: Bypass cache;\nquery DB directly" as cache_o <<OPEN>>
+  state "HALF_OPEN" as cache_h <<HALF_OPEN>>
 
-note right of OPEN
-  Fallbacks by instance:
-  - cb-fraud-onnx: velocity rule fallback
-  - cb-redis-idemp: DB unique key fallback
-  - cb-citus-shard: 503 + Retry-After
-  - cb-bank-rail: RETRY_HOLD + poll
-end note
+  [*] --> cache_c
+  cache_c --> cache_o : 3 failures / 5s
+  cache_o --> cache_h : Reset timeout (20s)
+  cache_h --> cache_c : Probe succeeds
+  cache_h --> cache_o : Probe fails
+}
+
+state "CB-EXCHANGE\n(Exchange Rate Service)" as cb_ex {
+  state "CLOSED" as ex_c <<CLOSED>>
+  state "OPEN\nFallback: Use last known rate\nwith staleness warning" as ex_o <<OPEN>>
+  state "HALF_OPEN" as ex_h <<HALF_OPEN>>
+
+  [*] --> ex_c
+  ex_c --> ex_o : 3 failures / 10s
+  ex_o --> ex_h : Reset timeout (30s)
+  ex_h --> ex_c : Probe succeeds
+  ex_h --> ex_o : Probe fails
+}
+
+state "CB-SETTLEMENT\n(Settlement Service)" as cb_set {
+  state "CLOSED" as set_c <<CLOSED>>
+  state "OPEN\nFallback: Queue settlement\nfor next batch cycle" as set_o <<OPEN>>
+  state "HALF_OPEN" as set_h <<HALF_OPEN>>
+
+  [*] --> set_c
+  set_c --> set_o : 2 failures / 5s
+  set_o --> set_h : Reset timeout (60s)
+  set_h --> set_c : Probe succeeds
+  set_h --> set_o : Probe fails
+}
+
 @enduml
