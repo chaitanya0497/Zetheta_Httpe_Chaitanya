@@ -10,9 +10,9 @@ export const options = {
       preAllocatedVUs: 1500,
       maxVUs: 6000,
       stages: [
-        { duration: "10m", target: 12000 }, // Warm-up: 0 -> 12k TPS
-        { duration: "60m", target: 12000 }, // Sustained Target Load
-        { duration: "5m",  target: 0 },     // Cool-down
+        { duration: "10m", target: 12000 }, 
+        { duration: "60m", target: 12000 }, 
+        { duration: "5m",  target: 0 },     
       ],
     },
   },
