@@ -26,5 +26,5 @@
 | Technical Writing | 40 | 33 | Concise, actionable specifications with minimal filler and clear operational gates. |
 | Sprint Discipline | 40 | 33 | Steady progression from architecture through fault tolerance, load testing, FMEA, and cost modeling. |
 | Self-Assessment Accuracy | 20 | 16 | Scores reflect realistic gaps in live production telemetry and unexecuted failover drills. |
-| ARB Presentation | 20 | 16 | Executive summary, budget validation, and risk register are ready for architecture review board sign-off. |
-| **TOTAL** | **1000** | **832** | **Strong design completeness across resilience, capacity, and testing, with live execution still pending.** |
+| ARB Presentation | 20 | 8 | Summary, budget validation, and risk register are ready for architecture review board sign-off. |
+| **TOTAL** | **1000** | **824** | **Strong design completeness across resilience, capacity, and testing, with live execution still pending.** |
