@@ -1,4 +1,4 @@
-# ADR-004: Service communication: Synchronous REST vs Asynchronous event-driven vs Hybrid
+# ADR-004: Hybrid Synchronous-Asynchronous Communication with Saga Orchestration and Transactional Outbox
 
 ## Status
 Accepted
