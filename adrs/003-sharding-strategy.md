@@ -1,4 +1,4 @@
-# ADR-003: Use Hash-Sharded account_id Co-Location with Citus Two-Phase Commit and Saga Compensations
+# ADR-003: Concurrency control: Optimistic vs. Pessimistic locking
 
 ## Status
 Accepted
