@@ -1,11 +1,11 @@
 # Zetheta_Httpe_Chaitanya
 
-# HTTPE — High-Throughput Payment & Transaction Engine
+# Payscale HTTPE — High-Throughput Payment & Transaction Engine
 
 > **Confidentiality & Proprietary Notice:** This repository and all associated designs, schemas, code, and documentation are created for a **Zetheta Algorithms** project and are strictly confidential. Keep this repository **Private** and do not share, publish, or distribute its contents publicly without written authorization.
 
 ## Overview
-- **Project / Track:** Software Engineer — HTTPE (High-Throughput Payment & Transaction Engine)
+- **Project / Track:** Payscale HTTPE (High-Throughput Payment & Transaction Engine)
 - **Author:** `Chaitanya` (`chaitanya0497`)
 - **Status:** `Completed`
 
