@@ -1,4 +1,4 @@
-# Capacity Planning & Cost Modeling (`docs/12-capacity-planning.md`)
+# Capacity Planning & Cost Modeling
 
 ## 1. Service Sizing & Cost Tables Across 3 Scales
 
