@@ -1,4 +1,4 @@
-# Failure Modes and Effects Analysis (FMEA) (`docs/13-fmea.md`)
+# Failure Modes and Effects Analysis (FMEA)
 
 ## 1. Scope & Scoring Methodology
 
