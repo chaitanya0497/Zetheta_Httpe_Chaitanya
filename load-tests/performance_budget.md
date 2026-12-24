@@ -1,4 +1,4 @@
-# HTTPE End-to-End Performance Budget (`performance-budget.md`)
+# HTTPE End-to-End Performance Budget 
 
 ## 1. Scope & Latency Target
 
