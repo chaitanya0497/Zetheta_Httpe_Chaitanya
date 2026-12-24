@@ -1,4 +1,4 @@
-# Fault Tolerance & Resilience Design (`docs/09-fault-tolerance.md`)
+# Fault Tolerance & Resilience Design
 
 ## 1. Overview & Scope
 
