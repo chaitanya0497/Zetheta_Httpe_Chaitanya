@@ -31,7 +31,6 @@
 
 ## Repository Structure
 ```text
-├── README.md
 ├── adrs/
 ├── api/
 ├── diagrams/
